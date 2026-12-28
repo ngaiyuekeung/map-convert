@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+.DS_Store
+
+# 內含部署網址，每個人要用 scripts/build-shortcut.py 自行產生
+public/convert-map.shortcut

@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "地圖轉換",
+  "short_name": "地圖轉換",
+  "description": "高德地圖和 Google 地圖連結互相轉換",
+  "lang": "zh-HK",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101511",
+  "theme_color": "#101511",
+  "icons": [
+    { "src": "/icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

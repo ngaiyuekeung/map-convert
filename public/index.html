@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="地圖轉換">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f4f6f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101511" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="robots" content="noindex">
+<title>地圖轉換：高德 ⇄ Google</title>
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<style>
+:root { color-scheme: light dark; --bg:#f4f6f4; --card:#fff; --text:#17201a; --muted:#5b665e; --line:#d5dcd6; --accent:#166534; --on:#fff; --warn:#8a4b00; --bad:#b42318 }
+@media (prefers-color-scheme: dark) { :root { --bg:#101511; --card:#1a211c; --text:#e9efea; --muted:#a3afa6; --line:#354038; --accent:#86efac; --on:#0c2415; --warn:#f5c06a; --bad:#ff9b90 } }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin:0; background:var(--bg); color:var(--text); font:17px/1.55 -apple-system, "PingFang HK", "Noto Sans TC", sans-serif }
+main { max-width:520px; margin:auto; padding:max(28px, env(safe-area-inset-top)) 16px 48px }
+h1 { font-size:26px; margin:0 0 4px } h2 { font-size:22px; line-height:1.3; margin:0; overflow-wrap:anywhere }
+p { margin:0 } .muted { color:var(--muted); font-size:15px }
+form { margin:20px 0 } label { display:block; font-weight:600; margin-bottom:6px }
+textarea { width:100%; min-height:92px; padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:inherit; font:inherit; resize:vertical }
+.row { display:flex; gap:10px; margin-top:10px }
+button, .btn { flex:1; display:block; min-height:50px; padding:11px 14px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:inherit; font:inherit; font-weight:600; text-align:center; text-decoration:none; cursor:pointer }
+.primary { background:var(--accent); border-color:var(--accent); color:var(--on) }
+:focus-visible { outline:3px solid var(--accent); outline-offset:2px }
+#result { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px }
+#result .btn { margin-top:10px } #actions { margin-top:16px }
+#notes p { color:var(--warn); font-size:15px; margin-top:10px }
+#status { min-height:26px; margin-bottom:10px } #status.bad { color:var(--bad) }
+details { margin-top:28px; border-top:1px solid var(--line); padding-top:16px } summary { font-weight:600; cursor:pointer }
+li { margin:8px 0 } #shortcut { margin-top:12px }
+</style>
+</head>
+<body>
+<main>
+  <h1>地圖轉換</h1>
+  <p class="muted">貼上高德或 Google 地圖的分享連結，在另一個地圖打開。</p>
+
+  <form id="form">
+    <label for="text">分享連結</label>
+    <textarea id="text" placeholder="https://surl.amap.com/… 或 https://maps.app.goo.gl/…" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <div class="row">
+      <button type="button" id="paste">貼上</button>
+      <button class="primary">轉換</button>
+    </div>
+  </form>
+
+  <p id="status" role="status"></p>
+
+  <section id="result" hidden>
+    <p class="muted" id="from"></p>
+    <h2 id="name"></h2>
+    <p class="muted" id="address"></p>
+    <div id="notes"></div>
+    <div id="actions"></div>
+  </section>
+
+  <details>
+    <summary>加到 iPhone 分享選單</summary>
+    <p class="muted">加入後，在地圖按「分享」→「轉換地圖」，就會直接打開另一個地圖。</p>
+    <a class="btn" id="shortcut" href="/convert-map.shortcut?v=3">下載捷徑</a>
+    <ol>
+      <li>用 Safari 按「下載捷徑」，再按「下載」。</li>
+      <li>打開下載好的檔案，按「加入捷徑」。</li>
+      <li>第一次使用時，允許它連接網站和打開地圖 app。</li>
+    </ol>
+    <p class="muted">如地圖的分享選單沒有「轉換地圖」，先複製連結，再直接執行這個捷徑。</p>
+  </details>
+</main>
+<script>
+const $ = (id) => document.getElementById(id)
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+
+function status(message, bad = false) { $('status').textContent = message; $('status').className = bad ? 'bad' : '' }
+
+function action(label, href, primary) {
+  if (!href) return
+  const a = document.createElement('a')
+  a.className = primary ? 'btn primary' : 'btn'
+  a.textContent = label
+  a.href = href
+  if (!isIOS) { a.target = '_blank'; a.rel = 'noopener' }
+  $('actions').append(a)
+}
+
+function show(place) {
+  const { links, source, region } = place
+  $('from').textContent = source === 'google' ? '來自 Google 地圖' : '來自高德地圖'
+  $('name').textContent = place.name || '未命名地點'
+  $('address').textContent = place.address
+  $('notes').replaceChildren(...place.notes.map((n) => Object.assign(document.createElement('p'), { textContent: n })))
+  $('actions').replaceChildren()
+  const amap = isIOS ? links.amapApp : links.amapWeb
+  const streetView = isIOS ? links.streetViewApp : links.streetView
+  const googleMap = isIOS ? links.googleMapApp : links.googleMap
+  if (source === 'google') {
+    action('高德駕車路線', amap, true)
+    action('在高德用地名搜尋', links.amapSearch)
+    action('Google 街景', streetView)
+  } else {
+    const mainland = region === 'cn'
+    if (mainland) {
+      $('notes').append(Object.assign(document.createElement('p'), { textContent: '內地大部分地方沒有 Google 街景。' }))
+      action('Google 地圖', googleMap, true)
+      action('試試 Google 街景', streetView)
+    } else {
+      action('Google 街景', streetView, true)
+      action('Google 地圖', googleMap)
+    }
+    action('高德駕車路線', amap)
+  }
+  $('result').hidden = false
+}
+
+let latest = 0
+async function convert() {
+  const text = $('text').value.trim()
+  $('result').hidden = true
+  if (!text) return status('請先貼上分享連結。', true)
+  const id = ++latest
+  status('轉換中…')
+  try {
+    const res = await fetch('/api/resolve?text=' + encodeURIComponent(text))
+    const data = await res.json()
+    if (id !== latest) return
+    if (data.error) return status(data.error, true)
+    status('')
+    show(data)
+  } catch {
+    if (id === latest) status('連接失敗，請檢查網絡後再試。', true)
+  }
+}
+
+$('form').addEventListener('submit', (e) => { e.preventDefault(); convert() })
+$('text').addEventListener('paste', () => setTimeout(convert))
+$('paste').addEventListener('click', async () => {
+  try { $('text').value = await navigator.clipboard.readText(); convert() }
+  catch { $('text').focus(); status('無法讀取剪貼簿，請長按輸入框貼上。', true) }
+})
+
+const shared = new URLSearchParams(location.search).get('text')
+if (shared) { $('text').value = shared; history.replaceState(null, '', '/'); convert() }
+</script>
+</body>
+</html>
