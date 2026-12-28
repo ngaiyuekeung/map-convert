@@ -3,5 +3,10 @@
   "name": "map-convert",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public" }
+  "assets": { "directory": "./public" },
+  // 每個 IP 每分鐘最多 30 次轉換（每個 Cloudflare 機房分開計算）。
+  // namespace_id 是自訂的整數，同一帳號內不要與其他 Worker 重複。
+  "ratelimits": [
+    { "name": "LIMITER", "namespace_id": "20261228", "simple": { "limit": 30, "period": 60 } }
+  ]
 }

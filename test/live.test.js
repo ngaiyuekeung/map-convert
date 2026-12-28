@@ -25,6 +25,7 @@ for (const [name, link, source, lat, lng] of CASES) {
 test('Worker 完整流程：/link 返回高德 app 網址', async () => {
   const { default: worker } = await import('../src/index.js')
   const link = 'https://maps.google.com?q=Hong+Kong+Cultural+Centre&ftid=0x340400f3b16783a7:0xda44b020c9d402c9'
-  const res = await worker.fetch(new Request('https://x.test/link?text=' + encodeURIComponent(link)))
+  const res = await worker.fetch(new Request('https://x.test/link?text=' + encodeURIComponent(link)),
+    { LIMITER: { limit: async () => ({ success: true }) } })
   assert.match(await res.text(), /^iosamap:\/\/path\?.*dlat=22\.291\d*&dlon=114\.175/)
 })

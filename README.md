@@ -1,56 +1,102 @@
-# 地圖轉換
+# Map Convert
 
-貼上高德或 Google 地圖的分享連結，在另一個地圖打開。運行在 Cloudflare Workers，不需要 API key。
+**English** | [繁體中文](README.zh-HK.md)
 
-非官方專案，與高德、Google 無關。部分功能靠解析 Google 嵌入地圖頁，並非官方 API，可能隨時失效；使用前請自行確認符合相關服務條款。
+Open an Amap (高德地圖) link in Google Maps, or a Google Maps link in Amap.
 
-## 部署
+Amap and Google Maps use different coordinate systems in Hong Kong and Macau, so copying coordinates from one to the other puts the pin hundreds of metres away. Map Convert reads a share link, corrects the coordinates where needed, and gives you links that open the same place in the other app.
+
+- Works as a web page, and from the iPhone share sheet through a Shortcut
+- Opens Google Maps, Google Street View and Amap driving directions
+- Runs on Cloudflare Workers with no API keys
+- The web page is in Traditional Chinese
+
+> Unofficial project, not affiliated with Amap or Google. Some lookups parse Google's embedded map page, which is not an official API and may stop working at any time. Check that your use complies with the relevant terms of service.
+
+## Usage
+
+You need your own deployment first; see [Deploy](#deploy).
+
+### Web page
+
+1. In Amap or Google Maps, open a place and copy its share link.
+2. Open your site, paste the link and tap **轉換** (Convert).
+3. Choose where to open it: Google Maps, Street View or Amap.
+
+You can paste the whole share message; the link is picked out of the text.
+
+### iPhone Shortcut
+
+1. Open your site in Safari, expand **加到 iPhone 分享選單** (Add to the iPhone share sheet) and tap **下載捷徑** (Download Shortcut).
+2. Open the downloaded file and add the Shortcut.
+3. In a map app, tap **Share**, then **轉換地圖**. The other map opens directly.
+
+The first time you run it, allow it to connect to your site and open the map app. If it is missing from the share sheet, copy the link and run the Shortcut on its own.
+
+What the Shortcut opens:
+
+| Link from | Opens |
+|---|---|
+| Google Maps | Amap driving directions |
+| Amap, mainland China | Google Maps |
+| Amap, anywhere else | Google Street View |
+
+### HTTP API
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/resolve?text=…` | Place details and links, as JSON |
+| `GET /link?text=…` | One link for the other map app, as plain text |
+
+`text` is the URL-encoded share link or message:
+
+```sh
+curl -G https://YOUR_SITE/api/resolve \
+  --data-urlencode "text=https://maps.google.com/?q=22.29372,114.17046"
+```
+
+Each IP address can make about 30 conversions a minute. Beyond that, `/api/resolve` returns `429`, and `/link` returns the address of the web page, which shows the error.
+
+## Deploy
+
+You need Node.js and a Cloudflare account. Building the Shortcut also needs macOS.
 
 ```sh
 npm install
-npx wrangler login     # 只需一次，會打開瀏覽器授權
-npm run deploy         # 完成後會顯示網址
+npx wrangler login     # once; opens a browser
+npm run deploy         # prints your site's URL
 ```
 
-第一次部署後，還要用得到的網址產生 iPhone 捷徑（見下文），否則網頁上的「下載捷徑」會失效。
-
-之後改了程式，再執行一次 `npm run deploy` 就會更新。
-
-## 網址
-
-- `/`：網頁
-- `/api/resolve?text=分享文字`：返回地點資料（JSON）
-- `/link?text=分享文字`：返回對方地圖的網址（純文字），給 iPhone 捷徑使用
-
-## iPhone 捷徑
-
-網頁提供已簽署的捷徑 `public/convert-map.shortcut`。你的網址會寫死在裡面，所以這個檔案不在 repo 內，要自行產生（只能在 macOS 執行）。第一次部署後，以及每次更改網址後，都要執行：
+The Shortcut contains your site's URL, so it is not in this repository. Build it after the first deployment, and again whenever the URL changes. Until you do, the download button on the page will not work.
 
 ```sh
-python3 scripts/build-shortcut.py https://你的網址
+python3 scripts/build-shortcut.py https://YOUR_SITE
 npm run deploy
 ```
 
-## 座標
+To change the rate limit, edit `ratelimits` in [wrangler.jsonc](wrangler.jsonc). Limits are approximate and counted separately in each Cloudflare location.
 
-| 地區 | 高德 | Google | 轉換 |
-|---|---|---|---|
-| 香港、澳門 | GCJ-02 | WGS-84 | 需要 |
-| 內地 | GCJ-02 | 大多是 GCJ-02 | 不需要 |
-| 台灣、海外 | WGS-84 | WGS-84 | 不需要 |
-
-Google 在內地有部分地點用 WGS-84（例如深圳站），單靠座標分辨不到，會偏差數百米。
-
-## 測試
+## Development
 
 ```sh
-npm test            # 不需要網絡
-npm run test:live   # 用真實連結檢查高德和 Google 有沒有改格式
+npm run dev         # run locally
+npm test            # offline tests
+npm run test:live   # check real links, in case Amap or Google changed their formats
 ```
 
-有些 VPN 會把 www.google.com 指向保留地址，令 `npm run dev` 連不到 Google，部署後不受影響。
+Some VPNs resolve www.google.com to a reserved address, which stops `npm run dev` from reaching Google. Deployed sites are not affected.
 
-## 授權
+## Coordinates
 
-- 程式碼：[MIT](LICENSE)
-- `src/regions.js` 的地區邊界資料：© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，已簡化，以 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 授權，不屬於 MIT 範圍。
+| Region | Amap | Google | Conversion |
+|---|---|---|---|
+| Hong Kong, Macau | GCJ-02 | WGS-84 | Needed |
+| Mainland China | GCJ-02 | Mostly GCJ-02 | Not needed |
+| Taiwan, elsewhere | WGS-84 | WGS-84 | Not needed |
+
+Google uses WGS-84 for some places in mainland China, such as Shenzhen Railway Station. Coordinates alone cannot reveal which ones, so those results can be off by several hundred metres.
+
+## License
+
+- Code: [MIT](LICENSE)
+- Region boundaries in `src/regions.js`: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), simplified, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). They are not covered by the MIT license.

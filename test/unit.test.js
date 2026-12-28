@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { gcjToWgs, regionOf, regionOfGoogle, wgsToGcj } from '../src/coords.js'
+import worker from '../src/index.js'
 import { counterpart, findLink, linksFor, parseAmap, parseEmbed, parseGoogle, resolve } from '../src/resolve.js'
 
 const metres = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lng - b.lng) * 111320 * Math.cos(a.lat * Math.PI / 180))
@@ -117,4 +118,21 @@ test('用 ID 查不到時改用地名，並提示核對', async () => {
     async (u) => new Response(u.includes('cid=') ? '' : embed))
   assert.equal(r.google.lat, 22.3)
   assert.match(r.notes.join(), /地名搜尋得來/)
+})
+
+test('限流：按 IP 計算，超出時不會連接地圖服務', async () => {
+  const link = 'https://maps.google.com/?q=22.29372,114.17046'
+  const keys = []
+  const call = (path, success) => worker.fetch(
+    new Request(`https://x.test${path}?text=${encodeURIComponent(link)}`, { headers: { 'cf-connecting-ip': '203.0.113.7' } }),
+    { LIMITER: { limit: async ({ key }) => { keys.push(key); return { success } } } })
+
+  assert.equal((await call('/api/resolve', true)).status, 200)
+  const blocked = await call('/api/resolve', false)
+  assert.equal(blocked.status, 429)
+  assert.equal(blocked.headers.get('retry-after'), '60')
+  assert.match((await blocked.json()).error, /一分鐘後再試/)
+  // 捷徑一定要收到可以打開的網址，由網頁顯示原因
+  assert.equal(await (await call('/link', false)).text(), `https://x.test/?text=${encodeURIComponent(link)}`)
+  assert.deepEqual(keys, Array(3).fill('203.0.113.7'))
 })
